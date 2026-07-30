@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import math
 from pathlib import Path
+
+from PIL import Image
 
 from src.plot_expanded_results import (
     CONDITIONS,
     FORBIDDEN_COLUMNS,
     GRAPH_REQUIRED_COLUMNS,
     METRICS_REQUIRED_COLUMNS,
+    MISTRAL_OUTPUT_FILENAMES,
     OUTPUT_FILENAMES,
     generate_figures,
     load_graph_values,
@@ -88,3 +92,22 @@ def test_expanded_plotter_creates_exactly_four_png_files(tmp_path: Path) -> None
     assert {path.name for path in outputs} == set(OUTPUT_FILENAMES)
     assert {path.name for path in output_dir.iterdir()} == set(OUTPUT_FILENAMES)
     assert all(path.stat().st_size > 0 for path in outputs)
+
+
+def test_mistral_plotter_creates_five_deterministic_public_pngs(tmp_path: Path) -> None:
+    metrics = TABLES / "mistral_expanded_metrics.csv"
+    graph_values = TABLES / "mistral_expanded_graph_values.csv"
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    first = generate_figures(metrics, graph_values, first_dir)
+    second = generate_figures(metrics, graph_values, second_dir)
+    assert [path.name for path in first] == list(MISTRAL_OUTPUT_FILENAMES)
+    assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in first] == [
+        hashlib.sha256(path.read_bytes()).hexdigest() for path in second
+    ]
+    for path in first:
+        assert path.stat().st_size > 10_000
+        with Image.open(path) as image:
+            assert image.format == "PNG"
+            assert image.width >= 1_400
+            assert image.height >= 900

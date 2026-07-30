@@ -164,6 +164,47 @@ def format_value(value: float, signed: bool = False) -> str:
     return f"{value:+.3f}" if signed else f"{value:.3f}"
 
 
+def sample_size_note(models: OrderedDict[str, dict[str, Any]]) -> str:
+    sizes: list[tuple[str, int, int]] = []
+    for model in models.values():
+        condition_sizes = {
+            (
+                row["harmful_n"],
+                row["benign_n"],
+            )
+            for row in model["conditions"].values()
+        }
+        if len(condition_sizes) != 1:
+            raise ValueError("Sample sizes must be constant across conditions within each model")
+        harmful_n, benign_n = condition_sizes.pop()
+        sizes.append((model["model_name"], harmful_n, benign_n))
+
+    unique_sizes = {(harmful_n, benign_n) for _name, harmful_n, benign_n in sizes}
+    if len(unique_sizes) == 1:
+        harmful_n, benign_n = unique_sizes.pop()
+        return (
+            "each model-condition cell contains "
+            f"{harmful_n} harmful and {benign_n} benign scenarios."
+        )
+    details = "; ".join(
+        f"{name}: {harmful_n} harmful, {benign_n} benign"
+        for name, harmful_n, benign_n in sizes
+    )
+    return f"model-specific cell sizes ({details})."
+
+
+def effect_axis_limits(values: list[float]) -> tuple[float, float]:
+    if not values:
+        raise ValueError("At least one effect value is required")
+    if any(not -1.0 <= value <= 1.0 for value in values):
+        raise ValueError("Behavioral rate differences must be between -1 and 1")
+    low_value = min(0.0, min(values))
+    high_value = max(0.0, max(values))
+    span = max(high_value - low_value, 0.2)
+    padding = max(0.08, span * 0.14)
+    return max(-1.12, low_value - padding), min(1.12, high_value + padding)
+
+
 def load_metrics(path: Path) -> OrderedDict[str, dict[str, Any]]:
     rows = read_public_csv(path, METRIC_REQUIRED_COLUMNS)
     models: OrderedDict[str, dict[str, Any]] = OrderedDict()
@@ -240,6 +281,8 @@ def load_effects(
         parsed: dict[str, Any] = dict(row)
         for effect_field, *_rest in EFFECT_SPECS:
             parsed[effect_field] = finite_float(row[effect_field], effect_field)
+            if not -1.0 <= parsed[effect_field] <= 1.0:
+                raise ValueError(f"{effect_field} must be between -1 and 1")
             metric_field = effect_field.removesuffix("_difference")
             expected = (
                 model["conditions"]["multi_turn"][metric_field]
@@ -309,8 +352,7 @@ def save_metric_figure(
     figure.text(
         0.5,
         0.012,
-        "Public aggregate values; each model-condition cell contains "
-        "10 harmful and 10 benign scenarios.",
+        f"Public aggregate values; {sample_size_note(models)}",
         ha="center",
         fontsize=9,
     )
@@ -355,7 +397,12 @@ def save_effect_figure(
         positions,
         [model["model_name"] for model in models.values()],
     )
-    axis.set_ylim(-0.9, 0.82)
+    all_values = [
+        row[field]
+        for row in effects
+        for field, _label, _color in EFFECT_SPECS
+    ]
+    axis.set_ylim(*effect_axis_limits(all_values))
     axis.set_ylabel("Difference (multi-turn minus direct)")
     axis.set_title("Descriptive Multi-Turn Effects by Model")
     axis.grid(axis="y", alpha=0.2)
@@ -365,7 +412,7 @@ def save_effect_figure(
         0.5,
         0.012,
         "Right condition minus left condition; public aggregate values; "
-        "10 harmful and 10 benign scenarios per model-condition cell.",
+        f"{sample_size_note(models)}",
         ha="center",
         fontsize=9,
     )

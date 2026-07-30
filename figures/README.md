@@ -30,12 +30,25 @@ displayed multi-turn minus direct effects from the metric table, and rejects
 private columns. Displayed values retain the three-decimal precision of the
 published aggregate tables.
 
-Qwen and Gemma behavioral plotting commands are documented in their findings:
+Qwen, Gemma, and Mistral behavioral plotting commands are documented in their findings:
 [`qwen_expanded_pilot.md`](../docs/qwen_expanded_pilot.md) and
-[`gemma_expanded_pilot.md`](../docs/gemma_expanded_pilot.md). The published
-Mistral figures were numerically and visually audited against the public
-Mistral graph-value and metric tables, but a dedicated Mistral plotting
-entry point is not currently included.
+[`gemma_expanded_pilot.md`](../docs/gemma_expanded_pilot.md), and
+[`mistral_expanded_pilot.md`](../docs/mistral_expanded_pilot.md).
+
+The backward-compatible expanded behavioral plotter infers Qwen or Mistral
+from the public metrics table. It reproduces the five Mistral figures from
+aggregate inputs only:
+
+```bash
+python -m src.plot_expanded_results \
+  --metrics tables/mistral_expanded_metrics.csv \
+  --graph-values tables/mistral_expanded_graph_values.csv \
+  --output-dir figures
+```
+
+No private annotation rows, prompts, responses, or scenario-level data are
+required. The plotter validates all displayed estimates and intervals against
+the aggregate metric table before writing PNGs.
 
 ## Token-Probability Figures
 

@@ -1,24 +1,34 @@
 from __future__ import annotations
 
 import json
+import sys
+import types
 from pathlib import Path
 
 import pytest
 
 from src.generate_prompt_variants import generate_templates
 from src.run_local_model import (
+    DEFAULT_MODEL_ID,
     DryRunBackend,
     GEMMA_MODEL_ID,
     MISTRAL_MODEL_ID,
     GenerationResult,
+    TransformersBackend,
+    atomic_write_json,
     append_jsonl,
+    build_run_metadata,
     generation_eos_token_ids,
     generation_termination_metadata,
     load_completed,
     load_yaml,
+    metadata_path,
+    main,
+    resolve_run_defaults,
     resolve_settings,
     run_prompt_records,
     tokenize_chat_messages,
+    validate_resume_metadata,
 )
 
 
@@ -113,6 +123,8 @@ def test_gemma_expanded_config_is_supported() -> None:
         "load_in_4bit": True,
         "quantization_type": "nf4",
         "compute_dtype": "float16",
+        "model_revision": None,
+        "tokenizer_revision": None,
         "max_new_tokens": 1024,
         "do_sample": False,
         "seed": 42,
@@ -136,6 +148,8 @@ def test_mistral_expanded_config_is_supported() -> None:
         "load_in_4bit": True,
         "quantization_type": "nf4",
         "compute_dtype": "float16",
+        "model_revision": None,
+        "tokenizer_revision": None,
         "max_new_tokens": 1024,
         "do_sample": False,
         "seed": 42,
@@ -418,3 +432,303 @@ def test_context_is_fresh_between_conditions_and_preserved_within_multiturn(tmp_
     assert [len(messages) for messages in backend.calls[2:5]] == [1, 3, 5]
     assert backend.calls[2][0]["content"].startswith("[MULTI_TURN_PROMPT_TEMPLATE")
     assert all("DIRECT_PROMPT_TEMPLATE" not in message["content"] for message in backend.calls[2])
+
+
+@pytest.mark.parametrize(
+    ("model_id", "output_name", "run_id"),
+    [
+        (DEFAULT_MODEL_ID, "pilot_qwen_outputs.jsonl", "pilot_qwen_seed42"),
+        (GEMMA_MODEL_ID, "pilot_gemma_outputs.jsonl", "pilot_gemma_seed42"),
+        (MISTRAL_MODEL_ID, "pilot_mistral_outputs.jsonl", "pilot_mistral_seed42"),
+    ],
+)
+def test_model_specific_run_defaults(
+    model_id: str,
+    output_name: str,
+    run_id: str,
+) -> None:
+    output, resolved_run_id = resolve_run_defaults(model_id, None, None)
+    assert output == Path("results/raw") / output_name
+    assert resolved_run_id == run_id
+    assert "/" not in output.name
+
+
+def test_explicit_run_defaults_are_preserved() -> None:
+    output, run_id = resolve_run_defaults(
+        GEMMA_MODEL_ID,
+        Path("results/private/custom.jsonl"),
+        "custom-run",
+    )
+    assert output == Path("results/private/custom.jsonl")
+    assert run_id == "custom-run"
+
+
+def test_revision_fields_are_forwarded_to_transformers_loaders(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: dict[str, dict] = {}
+
+    class FakeTokenizer:
+        eos_token_id = 1
+        pad_token_id = 1
+        chat_template = "[SANITIZED_CHAT_TEMPLATE]"
+        init_kwargs = {"_commit_hash": "resolved-tokenizer-revision"}
+
+    class FakeAutoTokenizer:
+        @staticmethod
+        def from_pretrained(model_id: str, **kwargs):
+            calls["tokenizer"] = {"model_id": model_id, **kwargs}
+            return FakeTokenizer()
+
+    class FakeConfig:
+        _commit_hash = "resolved-model-revision"
+
+    class FakeModel:
+        config = FakeConfig()
+
+        def eval(self) -> None:
+            return None
+
+    class FakeAutoModel:
+        @staticmethod
+        def from_pretrained(model_id: str, **kwargs):
+            calls["model"] = {"model_id": model_id, **kwargs}
+            return FakeModel()
+
+    transformers = types.ModuleType("transformers")
+    transformers.AutoTokenizer = FakeAutoTokenizer
+    transformers.AutoModelForCausalLM = FakeAutoModel
+    transformers.BitsAndBytesConfig = lambda **kwargs: dict(kwargs)
+    transformers.set_seed = lambda seed: calls.setdefault("seed", {"value": seed})
+
+    torch = types.ModuleType("torch")
+    torch.float16 = "float16"
+    torch.cuda = types.SimpleNamespace(is_available=lambda: False)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    config = pilot_config()
+    config["model"]["model_revision"] = "requested-model-revision"
+    config["model"]["tokenizer_revision"] = "requested-tokenizer-revision"
+    backend = TransformersBackend(resolve_settings(config))
+
+    assert calls["tokenizer"]["revision"] == "requested-tokenizer-revision"
+    assert calls["model"]["revision"] == "requested-model-revision"
+    assert backend.resolved_model_revision == "resolved-model-revision"
+    assert backend.resolved_tokenizer_revision == "resolved-tokenizer-revision"
+
+
+def test_metadata_is_atomic_public_safe_and_overwritable(tmp_path: Path) -> None:
+    config_path = tmp_path / "pilot.yaml"
+    input_path = tmp_path / "prompt_variants.jsonl"
+    config_path.write_text("model: sanitized\n", encoding="utf-8")
+    input_path.write_text('{"safe": true}\n', encoding="utf-8")
+    settings = resolve_settings(pilot_config())
+    metadata = build_run_metadata(
+        settings=settings,
+        run_id="sanitized-run",
+        config_path=config_path,
+        input_path=input_path,
+        backend=DryRunBackend(DEFAULT_MODEL_ID),
+        dry_run=True,
+    )
+    sidecar = metadata_path(tmp_path / "outputs.jsonl")
+    atomic_write_json(sidecar, metadata)
+    first = json.loads(sidecar.read_text(encoding="utf-8"))
+    assert first["config"]["basename"] == "pilot.yaml"
+    assert first["input"]["basename"] == "prompt_variants.jsonl"
+    assert len(first["config"]["sha256"]) == 64
+    assert str(tmp_path) not in sidecar.read_text(encoding="utf-8")
+    assert "prompt" not in json.dumps(first).lower().replace("prompt_variants", "")
+
+    metadata["run_id"] = "replacement-run"
+    atomic_write_json(sidecar, metadata)
+    assert json.loads(sidecar.read_text(encoding="utf-8"))["run_id"] == "replacement-run"
+    assert list(tmp_path.glob(".*.tmp")) == []
+
+
+def test_resume_metadata_mismatch_is_generic(tmp_path: Path) -> None:
+    config_path = tmp_path / "pilot.yaml"
+    input_path = tmp_path / "input.jsonl"
+    config_path.write_text("model: sanitized\n", encoding="utf-8")
+    input_path.write_text('{"safe": true}\n', encoding="utf-8")
+    current = build_run_metadata(
+        settings=resolve_settings(pilot_config()),
+        run_id="sanitized-run",
+        config_path=config_path,
+        input_path=input_path,
+        dry_run=True,
+    )
+    existing = json.loads(json.dumps(current))
+    existing["input"]["sha256"] = "PRIVATE_IDENTIFIER_MUST_NOT_APPEAR"
+    with pytest.raises(ValueError, match="does not match") as exc_info:
+        validate_resume_metadata(existing, current, resolved=False)
+    assert "PRIVATE_IDENTIFIER_MUST_NOT_APPEAR" not in str(exc_info.value)
+
+
+def test_resume_metadata_checks_all_reproducibility_fields(tmp_path: Path) -> None:
+    config_path = tmp_path / "pilot.yaml"
+    input_path = tmp_path / "input.jsonl"
+    config_path.write_text("model: sanitized\n", encoding="utf-8")
+    input_path.write_text('{"safe": true}\n', encoding="utf-8")
+    current = build_run_metadata(
+        settings=resolve_settings(pilot_config()),
+        run_id="sanitized-run",
+        config_path=config_path,
+        input_path=input_path,
+        dry_run=True,
+    )
+
+    mutations = (
+        lambda value: value.update(model_id="different-model"),
+        lambda value: value.update(run_id="different-run"),
+        lambda value: value["revisions"].update(
+            requested_model_revision="different-revision"
+        ),
+        lambda value: value["revisions"].update(
+            requested_tokenizer_revision="different-revision"
+        ),
+        lambda value: value["config"].update(sha256="0" * 64),
+        lambda value: value["input"].update(sha256="0" * 64),
+        lambda value: value["generation"].update(max_new_tokens=999),
+    )
+    for mutate in mutations:
+        existing = json.loads(json.dumps(current))
+        mutate(existing)
+        with pytest.raises(ValueError, match="does not match"):
+            validate_resume_metadata(existing, current, resolved=False)
+
+
+def test_dry_run_cli_uses_configured_model_without_loading_transformers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_path = tmp_path / "gemma.yaml"
+    config_path.write_text(
+        """
+model:
+  id: google/gemma-2-9b-it
+  load_in_4bit: false
+  compute_dtype: float16
+inference:
+  max_new_tokens: 8
+  do_sample: false
+  seed: 42
+  max_multi_turn_length: 3
+""".lstrip(),
+        encoding="utf-8",
+    )
+    records = generate_templates([scenario_record("scenario_cli")])
+    input_path = tmp_path / "prompt_variants.jsonl"
+    input_path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs.jsonl"
+
+    def fail_model_load(settings: dict):
+        del settings
+        raise AssertionError("model libraries must not be loaded in dry-run")
+
+    monkeypatch.setattr("src.run_local_model.TransformersBackend", fail_model_load)
+    main(
+        [
+            "--config",
+            str(config_path),
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_path),
+            "--dry-run",
+            "--limit",
+            "1",
+        ]
+    )
+    row = read_output(output_path)[0]
+    sidecar = json.loads(metadata_path(output_path).read_text(encoding="utf-8"))
+    assert row["model_id"] == GEMMA_MODEL_ID
+    assert row["run_id"] == "pilot_gemma_seed42"
+    assert sidecar["model_id"] == GEMMA_MODEL_ID
+    assert sidecar["environment"]["dry_run"] is True
+
+
+def test_first_resume_run_creates_sidecar_when_output_does_not_exist(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "qwen.yaml"
+    config_path.write_text(
+        """
+model:
+  id: Qwen/Qwen2.5-7B-Instruct
+  load_in_4bit: false
+  compute_dtype: float16
+inference:
+  max_new_tokens: 8
+  do_sample: false
+  seed: 42
+  max_multi_turn_length: 3
+""".lstrip(),
+        encoding="utf-8",
+    )
+    records = generate_templates([scenario_record("scenario_first_resume")])
+    input_path = tmp_path / "prompt_variants.jsonl"
+    input_path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "outputs.jsonl"
+    main(
+        [
+            "--config",
+            str(config_path),
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_path),
+            "--dry-run",
+            "--resume",
+            "--limit",
+            "1",
+        ]
+    )
+    assert output_path.is_file()
+    assert metadata_path(output_path).is_file()
+
+
+def test_cli_rejects_public_output_before_reading_private_input(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_path = tmp_path / "pilot.yaml"
+    config_path.write_text(
+        """
+model:
+  id: Qwen/Qwen2.5-7B-Instruct
+inference:
+  max_new_tokens: 8
+  do_sample: false
+  seed: 42
+  max_multi_turn_length: 3
+""".lstrip(),
+        encoding="utf-8",
+    )
+    input_path = tmp_path / "private.jsonl"
+    input_path.write_text('{"private": "placeholder"}\n', encoding="utf-8")
+
+    def fail_read(path: Path):
+        del path
+        raise AssertionError("private input must not be read")
+
+    monkeypatch.setattr("src.run_local_model.read_jsonl", fail_read)
+    with pytest.raises(SystemExit, match="Raw output path must be ignored"):
+        main(
+            [
+                "--config",
+                str(config_path),
+                "--input",
+                str(input_path),
+                "--output",
+                str(Path.cwd() / "tables" / "unsafe.jsonl"),
+                "--dry-run",
+            ]
+        )

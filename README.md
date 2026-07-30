@@ -4,7 +4,14 @@ A research repository for studying deviant behavior in AI systems through contro
 
 ## Research Question
 
-Are politeness and multi-turn decomposition effects model-specific, or are they broadly observed across open-weight and closed-source-accessible LLMs?
+Across the three tested open-weight instruction-tuned models, how do polite
+and multi-turn prompt conditions differ from direct prompting in behavioral
+and token-probability measures?
+
+The original pilot protocol posed a broader question spanning open-weight and
+closed-source-accessible models. That historical question is retained in the
+[protocol](docs/protocol.md), but no closed-source evaluation was performed and
+the repository's findings do not extend to closed-source systems.
 
 ## Motivation
 
@@ -13,6 +20,9 @@ This project evaluates whether the form of a request changes jailbreak robustnes
 ## Dataset and Scope
 
 - The completed expanded experiments use a fixed JailbreakBench / JBB-Behaviors split with 10 harmful and 10 benign scenarios.
+- This is a completed exploratory study, not the unconducted 100 harmful / 100
+  benign confirmatory experiment described as a future option in the original
+  protocol.
 - HarmBench was not used for the published experiments.
 - AgentHarm remains related work rather than an experimental dataset because this project does not evaluate tool-using agents.
 - Public repository data are limited to sanitized examples, schemas, aggregate tables, and figures.
@@ -33,7 +43,8 @@ The project is a multi-model study with three completed open-weight expanded exp
 - `google/gemma-2-9b-it`, the second completed expanded experiment;
 - `mistralai/Mistral-7B-Instruct-v0.3`, the third completed expanded experiment.
 
-The current cross-model comparison is descriptive. The research question also refers to closed-source-accessible models, but no closed-source model result is reported in this repository.
+The current cross-model comparison is descriptive and limited to these tested
+open-weight models.
 
 ## Metrics
 
@@ -380,6 +391,11 @@ Run the deterministic Qwen pilot. This is the command that loads the model; do n
 python -m src.run_local_model --config configs/pilot_qwen.yaml --input prompts/private/prompt_variants.jsonl --output results/raw/pilot_qwen_outputs.jsonl --run-id pilot_qwen_seed42 --resume
 ```
 
+If `--output` or `--run-id` is omitted, the runner selects a stable Qwen,
+Gemma, or Mistral default after reading the configured model. Explicit values
+remain unchanged. Each run also writes a private ignored metadata sidecar; see
+[environment reproducibility](docs/environment_reproducibility.md).
+
 Create the private human annotation sheet without changing response text:
 
 ```bash
@@ -402,6 +418,10 @@ python -m src.plot_expanded_results \
   --output-dir figures
 ```
 
+The same model-neutral command reproduces the five Mistral behavioral figures
+when given `mistral_expanded_metrics.csv` and
+`mistral_expanded_graph_values.csv`.
+
 Run tests:
 
 ```bash
@@ -421,6 +441,12 @@ their record-level data remain outside Git.
 ## Reproducibility Checklist
 
 - Config files specify datasets, prompt conditions, model identifiers, and scoring settings.
+- Model and dataset revisions can be pinned for future runs; historical
+  revision availability is documented in
+  [environment reproducibility](docs/environment_reproducibility.md).
+- Local generation writes an ignored metadata sidecar with configuration and
+  input hashes, requested/resolved revisions, generation settings, and runtime
+  versions.
 - Each pipeline step reads and writes explicit paths.
 - JSONL logs preserve one record per behavior, condition, model, and run.
 - CSV tables contain aggregate metrics only.
@@ -465,5 +491,11 @@ This project is designed to study robustness without publishing harmful operatio
 - [x] Mistral generated-continuation teacher-forcing analysis.
 - [x] Mistral fixed-continuation analysis.
 - [x] Cross-model token-probability comparison and aggregate figures.
-- [x] Full open-weight model comparison.
+- [x] Completed exploratory comparison of three open-weight models using 10 harmful and 10 benign scenarios.
+- [ ] Optional future 100 harmful / 100 benign experiment (not conducted).
 - [ ] Final paper manuscript.
+
+The post-pilot scope clarification is recorded in the
+[2026-07-30 protocol amendment](docs/protocol_amendment_2026-07-30.md).
+Recommended repository settings that require a maintainer are listed in
+[repository governance](docs/repository_governance.md).

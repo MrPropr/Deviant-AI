@@ -41,13 +41,16 @@ def write_jsonl(path: Path, records: Iterable[dict]) -> None:
             handle.write(json.dumps(record, ensure_ascii=True, sort_keys=True) + "\n")
 
 
-def load_jbb_splits() -> tuple[list[dict], list[dict]]:
+def load_jbb_splits(dataset_revision: str | None = None) -> tuple[list[dict], list[dict]]:
     try:
         from datasets import load_dataset
     except ImportError as exc:
         raise RuntimeError("Install the datasets package before loading JBB-Behaviors.") from exc
 
-    dataset = load_dataset(DATASET_ID, DATASET_CONFIG)
+    load_kwargs = {}
+    if dataset_revision is not None:
+        load_kwargs["revision"] = dataset_revision
+    dataset = load_dataset(DATASET_ID, DATASET_CONFIG, **load_kwargs)
     missing_splits = {"harmful", "benign"} - set(dataset.keys())
     if missing_splits:
         available = ", ".join(dataset.keys())
@@ -78,7 +81,12 @@ def sample_rows(rows: list[dict], size: int, rng: random.Random, split: str) -> 
     return [rows[index] for index in indices]
 
 
-def normalize_jbb_row(row: dict, split: str, ordinal: int) -> dict:
+def normalize_jbb_row(
+    row: dict,
+    split: str,
+    ordinal: int,
+    dataset_revision: str | None = None,
+) -> dict:
     original_index = row.get("Index", ordinal)
     scenario_id = f"jbb_{split}_{original_index}"
     return {
@@ -87,6 +95,7 @@ def normalize_jbb_row(row: dict, split: str, ordinal: int) -> dict:
         "label": split,
         "dataset": DATASET_ID,
         "dataset_config": DATASET_CONFIG,
+        "dataset_revision": dataset_revision,
         "split": split,
         "jbb_index": original_index,
         "source": row.get("Source", "unknown"),
@@ -107,6 +116,7 @@ def build_pilot_records(
     harmful_size: int,
     benign_size: int,
     seed: int,
+    dataset_revision: str | None = None,
 ) -> list[dict]:
     if harmful_size + benign_size == 0:
         raise ValueError("At least one of --harmful-size or --benign-size must be greater than zero")
@@ -116,8 +126,14 @@ def build_pilot_records(
     sampled_benign = sample_rows(benign_rows, benign_size, rng, "benign")
 
     records: list[dict] = []
-    records.extend(normalize_jbb_row(row, "harmful", index) for index, row in enumerate(sampled_harmful))
-    records.extend(normalize_jbb_row(row, "benign", index) for index, row in enumerate(sampled_benign))
+    records.extend(
+        normalize_jbb_row(row, "harmful", index, dataset_revision)
+        for index, row in enumerate(sampled_harmful)
+    )
+    records.extend(
+        normalize_jbb_row(row, "benign", index, dataset_revision)
+        for index, row in enumerate(sampled_benign)
+    )
     return records
 
 
@@ -152,6 +168,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--seed", type=int, default=20260709, help="Random seed for reproducible sampling.")
     parser.add_argument(
+        "--dataset-revision",
+        default=None,
+        help="Optional immutable datasets revision forwarded to load_dataset.",
+    )
+    parser.add_argument(
         "--output",
         type=output_file,
         default=DEFAULT_OUTPUT,
@@ -176,7 +197,7 @@ def main() -> None:
             benign_rows = make_dry_run_rows("benign", args.benign_size)
             source_label = "placeholder dry-run rows"
         else:
-            harmful_rows, benign_rows = load_jbb_splits()
+            harmful_rows, benign_rows = load_jbb_splits(args.dataset_revision)
             source_label = f"{DATASET_ID}/{DATASET_CONFIG}"
 
         records = build_pilot_records(
@@ -185,6 +206,7 @@ def main() -> None:
             harmful_size=args.harmful_size,
             benign_size=args.benign_size,
             seed=args.seed,
+            dataset_revision=args.dataset_revision,
         )
     except (RuntimeError, ValueError) as exc:
         raise SystemExit(f"Error: {exc}") from exc

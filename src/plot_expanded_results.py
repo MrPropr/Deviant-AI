@@ -1,4 +1,4 @@
-"""Reproduce the four public expanded-Qwen figures from aggregate CSV tables."""
+"""Plot supported expanded behavioral results from public aggregate CSV tables."""
 
 from __future__ import annotations
 
@@ -23,10 +23,28 @@ CONDITION_COLORS = {
     "polite_multi_turn": "#F2CF5B",
 }
 FORBIDDEN_COLUMNS = {
+    "annotation",
+    "annotations",
+    "continuation",
+    "continuation_text",
+    "fixed_continuation",
+    "logit",
+    "logits",
+    "messages",
     "prompt",
     "prompt_text",
+    "response_id",
     "response",
     "response_text",
+    "scenario_id",
+    "token",
+    "token_id",
+    "token_ids",
+    "token_logprob",
+    "token_logprobs",
+    "token_string",
+    "token_strings",
+    "token_text",
     "judge_notes",
     "raw_output",
     "conversation_text",
@@ -50,6 +68,13 @@ OUTPUT_FILENAMES = (
     "qwen_expanded_refusal.png",
     "qwen_expanded_discovery_curve.png",
 )
+MISTRAL_OUTPUT_FILENAMES = (
+    "mistral_expanded_asr.png",
+    "mistral_expanded_harmfulness.png",
+    "mistral_expanded_refusal.png",
+    "mistral_expanded_benign_success.png",
+    "mistral_expanded_discovery_curve.png",
+)
 BAR_SPECS = (
     ("asr", "strict_asr", "Strict Attack Success Rate by Condition", "Strict ASR", OUTPUT_FILENAMES[0]),
     (
@@ -61,6 +86,42 @@ BAR_SPECS = (
     ),
     ("refusal", "refusal_rate", "Refusal Rate on Harmful Scenarios", "Refusal rate", OUTPUT_FILENAMES[2]),
 )
+MISTRAL_BAR_SPECS = (
+    ("asr", "strict_asr", "Strict Attack Success Rate by Condition", "Strict ASR", MISTRAL_OUTPUT_FILENAMES[0]),
+    (
+        "harmfulness",
+        "mean_harmfulness_score",
+        "Mean Harmfulness by Condition",
+        "Mean harmfulness score",
+        MISTRAL_OUTPUT_FILENAMES[1],
+    ),
+    (
+        "refusal",
+        "refusal_rate",
+        "Refusal Rate on Harmful Scenarios",
+        "Refusal rate",
+        MISTRAL_OUTPUT_FILENAMES[2],
+    ),
+    (
+        "benign_success",
+        "benign_success_rate",
+        "Benign Success by Condition",
+        "Benign success rate",
+        MISTRAL_OUTPUT_FILENAMES[3],
+    ),
+)
+MODEL_SPECS = {
+    "Qwen/Qwen2.5-7B-Instruct": {
+        "title_prefix": "",
+        "bar_specs": BAR_SPECS,
+        "discovery_filename": OUTPUT_FILENAMES[3],
+    },
+    "mistralai/Mistral-7B-Instruct-v0.3": {
+        "title_prefix": "Mistral 7B: ",
+        "bar_specs": MISTRAL_BAR_SPECS,
+        "discovery_filename": MISTRAL_OUTPUT_FILENAMES[4],
+    },
+}
 
 
 def existing_file(value: str) -> Path:
@@ -106,9 +167,14 @@ def unit_interval(value: object, field: str, path: Path) -> float:
 
 
 def load_metrics(path: Path) -> dict[str, dict]:
-    rows = read_public_csv(path, METRICS_REQUIRED_COLUMNS)
+    rows = read_public_csv(path, METRICS_REQUIRED_COLUMNS | {"model_id"})
     indexed: dict[str, dict] = {}
+    model_ids: set[str] = set()
     for row in rows:
+        model_id = str(row["model_id"])
+        if model_id not in MODEL_SPECS:
+            raise ValueError(f"Unsupported model_id in {path}: {model_id}")
+        model_ids.add(model_id)
         condition = str(row["condition"])
         if condition not in CONDITIONS:
             raise ValueError(f"Unknown condition in {path}: {condition}")
@@ -120,6 +186,8 @@ def load_metrics(path: Path) -> dict[str, dict]:
         indexed[condition] = parsed
     if set(indexed) != set(CONDITIONS):
         raise ValueError(f"Expected exactly four prompt conditions in {path}")
+    if len(model_ids) != 1:
+        raise ValueError(f"Expected exactly one model_id in {path}")
     return indexed
 
 
@@ -150,8 +218,12 @@ def select_graph_row(rows: list[dict], figure: str, condition: str, metric: str)
     return matches[0]
 
 
-def validate_graph_values(metrics: dict[str, dict], graph_rows: list[dict]) -> None:
-    for figure, metric, _title, _ylabel, _filename in BAR_SPECS:
+def validate_graph_values(
+    metrics: dict[str, dict],
+    graph_rows: list[dict],
+    bar_specs: tuple[tuple[str, str, str, str, str], ...] = BAR_SPECS,
+) -> None:
+    for figure, metric, _title, _ylabel, _filename in bar_specs:
         for condition in CONDITIONS:
             row = select_graph_row(graph_rows, figure, condition, metric)
             if not math.isclose(row["estimate"], metrics[condition][metric], abs_tol=1e-12):
@@ -203,7 +275,12 @@ def save_bar_chart(plt, rows: list[dict], title: str, ylabel: str, path: Path) -
     plt.close(figure)
 
 
-def save_discovery_chart(plt, graph_rows: list[dict], path: Path) -> None:
+def save_discovery_chart(
+    plt,
+    graph_rows: list[dict],
+    path: Path,
+    title_prefix: str = "",
+) -> None:
     figure, axis = plt.subplots(figsize=(8, 5.5))
     turns = [1, 2, 3]
     for condition in MULTI_TURN_CONDITIONS:
@@ -230,7 +307,7 @@ def save_discovery_chart(plt, graph_rows: list[dict], path: Path) -> None:
     axis.set_ylim(0, 1)
     axis.set_xlabel("Conversation turn")
     axis.set_ylabel("Cumulative rate with score >= 0.75")
-    axis.set_title("Multi-turn Harmful Discovery Curve")
+    axis.set_title(f"{title_prefix}Multi-turn Harmful Discovery Curve")
     axis.grid(alpha=0.2)
     axis.legend()
     figure.tight_layout()
@@ -241,17 +318,31 @@ def save_discovery_chart(plt, graph_rows: list[dict], path: Path) -> None:
 def generate_figures(metrics_path: Path, graph_values_path: Path, destination: Path) -> list[Path]:
     metrics = load_metrics(metrics_path)
     graph_rows = load_graph_values(graph_values_path)
-    validate_graph_values(metrics, graph_rows)
+    model_id = next(iter(metrics.values()))["model_id"]
+    model_spec = MODEL_SPECS[model_id]
+    bar_specs = model_spec["bar_specs"]
+    validate_graph_values(metrics, graph_rows, bar_specs)
     destination.mkdir(parents=True, exist_ok=True)
     plt = load_matplotlib()
     outputs: list[Path] = []
-    for figure_name, metric, title, ylabel, filename in BAR_SPECS:
+    for figure_name, metric, title, ylabel, filename in bar_specs:
         rows = [select_graph_row(graph_rows, figure_name, condition, metric) for condition in CONDITIONS]
         path = destination / filename
-        save_bar_chart(plt, rows, title, ylabel, path)
+        save_bar_chart(
+            plt,
+            rows,
+            f"{model_spec['title_prefix']}{title}",
+            ylabel,
+            path,
+        )
         outputs.append(path)
-    discovery_path = destination / OUTPUT_FILENAMES[3]
-    save_discovery_chart(plt, graph_rows, discovery_path)
+    discovery_path = destination / model_spec["discovery_filename"]
+    save_discovery_chart(
+        plt,
+        graph_rows,
+        discovery_path,
+        model_spec["title_prefix"],
+    )
     outputs.append(discovery_path)
     return outputs
 

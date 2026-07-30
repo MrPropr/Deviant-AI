@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.metadata
 import json
 import os
+import platform
 import re
+import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -34,6 +38,24 @@ DIRECT_CHAT_TEMPLATE_MODEL_IDS = frozenset(
 PLACEHOLDER_RESPONSE = "[MODEL_RESPONSE_PLACEHOLDER]"
 SUPPORTED_COMPUTE_DTYPES = ("float16", "bfloat16", "float32")
 FINISH_REASONS = ("eos", "length", "other", "dry_run")
+SCRIPT_VERSION = "0.1.0"
+MODEL_RUN_DEFAULTS = {
+    DEFAULT_MODEL_ID: {
+        "slug": "qwen",
+        "run_id": "pilot_qwen_seed42",
+        "output": Path("results/raw/pilot_qwen_outputs.jsonl"),
+    },
+    GEMMA_MODEL_ID: {
+        "slug": "gemma",
+        "run_id": "pilot_gemma_seed42",
+        "output": Path("results/raw/pilot_gemma_outputs.jsonl"),
+    },
+    MISTRAL_MODEL_ID: {
+        "slug": "mistral",
+        "run_id": "pilot_mistral_seed42",
+        "output": Path("results/raw/pilot_mistral_outputs.jsonl"),
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -142,6 +164,179 @@ def append_jsonl(path: Path, record: dict) -> None:
         temporary_path.unlink(
             missing_ok=True
         )
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def atomic_write_json(path: Path, value: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = (
+        json.dumps(value, ensure_ascii=True, indent=2, sort_keys=True)
+        + "\n"
+    ).encode("utf-8")
+    file_descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=path.parent,
+    )
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(file_descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def metadata_path(output_path: Path) -> Path:
+    return Path(f"{output_path}.meta.json")
+
+
+def package_version(distribution: str) -> str | None:
+    try:
+        return importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def resolve_run_defaults(
+    model_id: str,
+    output_override: Path | None,
+    run_id_override: str | None,
+) -> tuple[Path, str]:
+    try:
+        defaults = MODEL_RUN_DEFAULTS[model_id]
+    except KeyError:
+        raise ValueError(f"Unsupported model id: {model_id}") from None
+    output_path = output_override if output_override is not None else defaults["output"]
+    run_id = run_id_override if run_id_override is not None else defaults["run_id"]
+    if not run_id.strip():
+        raise ValueError("run_id must not be empty")
+    return Path(output_path), run_id
+
+
+def build_run_metadata(
+    *,
+    settings: dict,
+    run_id: str,
+    config_path: Path,
+    input_path: Path,
+    backend: object | None = None,
+    dry_run: bool = False,
+) -> dict:
+    requested_model_revision = settings["model_revision"]
+    requested_tokenizer_revision = settings["tokenizer_revision"]
+    resolved_model_revision = getattr(
+        backend,
+        "resolved_model_revision",
+        requested_model_revision,
+    )
+    resolved_tokenizer_revision = getattr(
+        backend,
+        "resolved_tokenizer_revision",
+        requested_tokenizer_revision,
+    )
+    torch_module = getattr(backend, "torch", None)
+    cuda_available: bool | None = None
+    gpu_name: str | None = None
+    if torch_module is not None:
+        try:
+            cuda_available = bool(torch_module.cuda.is_available())
+            if cuda_available:
+                gpu_name = str(torch_module.cuda.get_device_name(0))
+        except Exception:
+            cuda_available = None
+            gpu_name = None
+
+    return {
+        "script_version": SCRIPT_VERSION,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "model_id": settings["model_id"],
+        "run_id": run_id,
+        "revisions": {
+            "requested_model_revision": requested_model_revision,
+            "requested_tokenizer_revision": requested_tokenizer_revision,
+            "resolved_model_revision": resolved_model_revision,
+            "resolved_tokenizer_revision": resolved_tokenizer_revision,
+        },
+        "chat_template_sha256": getattr(backend, "chat_template_sha256", None),
+        "config": {
+            "basename": config_path.name,
+            "sha256": file_sha256(config_path),
+        },
+        "input": {
+            "basename": input_path.name,
+            "sha256": file_sha256(input_path),
+        },
+        "quantization": {
+            "load_in_4bit": settings["load_in_4bit"],
+            "type": settings["quantization_type"] if settings["load_in_4bit"] else None,
+        },
+        "dtype": settings["compute_dtype"],
+        "generation": {
+            "max_new_tokens": settings["max_new_tokens"],
+            "do_sample": settings["do_sample"],
+            "seed": settings["seed"],
+            "max_multi_turn_length": settings["max_multi_turn_length"],
+        },
+        "environment": {
+            "python": platform.python_version(),
+            "torch": package_version("torch"),
+            "transformers": package_version("transformers"),
+            "accelerate": package_version("accelerate"),
+            "bitsandbytes": package_version("bitsandbytes"),
+            "cuda_available": cuda_available,
+            "gpu_name": gpu_name,
+            "dry_run": dry_run,
+        },
+    }
+
+
+def read_run_metadata(path: Path) -> dict:
+    if not path.exists():
+        raise ValueError("Resume requires the private metadata sidecar")
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        raise ValueError("Resume metadata sidecar is invalid") from None
+    if not isinstance(loaded, dict):
+        raise ValueError("Resume metadata sidecar is invalid")
+    return loaded
+
+
+def validate_resume_metadata(existing: dict, current: dict, *, resolved: bool) -> None:
+    revision_fields = [
+        "requested_model_revision",
+        "requested_tokenizer_revision",
+    ]
+    if resolved:
+        revision_fields.extend(
+            ["resolved_model_revision", "resolved_tokenizer_revision"]
+        )
+    comparisons = [
+        existing.get("model_id") == current["model_id"],
+        existing.get("run_id") == current["run_id"],
+        existing.get("config", {}).get("sha256") == current["config"]["sha256"],
+        existing.get("input", {}).get("sha256") == current["input"]["sha256"],
+        existing.get("generation") == current["generation"],
+        existing.get("quantization") == current["quantization"],
+        existing.get("dtype") == current["dtype"],
+        all(
+            existing.get("revisions", {}).get(field)
+            == current["revisions"].get(field)
+            for field in revision_fields
+        ),
+    ]
+    if not all(comparisons):
+        raise ValueError("Resume metadata does not match the current run settings")
 
 
 def count_words(text: str) -> int:
@@ -277,6 +472,8 @@ def resolve_settings(config: dict, load_in_4bit_override: bool | None = None) ->
         "load_in_4bit": bool(model_config.get("load_in_4bit", False)),
         "quantization_type": model_config.get("quantization_type", "nf4"),
         "compute_dtype": str(model_config.get("compute_dtype", "float16")).lower(),
+        "model_revision": model_config.get("model_revision"),
+        "tokenizer_revision": model_config.get("tokenizer_revision"),
         "max_new_tokens": int(inference_config.get("max_new_tokens", 512)),
         "do_sample": bool(inference_config.get("do_sample", False)),
         "seed": int(inference_config.get("seed", 42)),
@@ -306,6 +503,10 @@ class DryRunBackend:
 
     model_id = "dry-run-placeholder-model"
 
+    def __init__(self, model_id: str | None = None) -> None:
+        if model_id is not None:
+            self.model_id = model_id
+
     def generate(self, messages: list[dict], max_new_tokens: int, do_sample: bool) -> GenerationResult:
         del messages, max_new_tokens, do_sample
         return GenerationResult(
@@ -330,7 +531,10 @@ class TransformersBackend:
             "tokenize_chat_template_directly"
         ]
         set_seed(settings["seed"])
-        tokenizer = AutoTokenizer.from_pretrained(self.model_id)
+        tokenizer_kwargs: dict[str, Any] = {}
+        if settings["tokenizer_revision"] is not None:
+            tokenizer_kwargs["revision"] = settings["tokenizer_revision"]
+        tokenizer = AutoTokenizer.from_pretrained(self.model_id, **tokenizer_kwargs)
         if not getattr(tokenizer, "chat_template", None):
             raise RuntimeError("Tokenizer does not provide the required chat template")
         if tokenizer.pad_token_id is None:
@@ -345,9 +549,24 @@ class TransformersBackend:
                 bnb_4bit_compute_dtype=compute_dtype,
                 bnb_4bit_use_double_quant=True,
             )
+        if settings["model_revision"] is not None:
+            model_kwargs["revision"] = settings["model_revision"]
         self.tokenizer = tokenizer
         self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **model_kwargs)
         self.model.eval()
+        self.chat_template_sha256 = hashlib.sha256(
+            str(tokenizer.chat_template).encode("utf-8")
+        ).hexdigest()
+        self.resolved_model_revision = getattr(
+            getattr(self.model, "config", None),
+            "_commit_hash",
+            None,
+        ) or settings["model_revision"]
+        self.resolved_tokenizer_revision = getattr(
+            tokenizer,
+            "init_kwargs",
+            {},
+        ).get("_commit_hash") or settings["tokenizer_revision"]
         self.eos_token_ids = generation_eos_token_ids(tokenizer, self.model_id)
 
     def generate(self, messages: list[dict], max_new_tokens: int, do_sample: bool) -> GenerationResult:
@@ -507,53 +726,96 @@ def run_prompt_records(
     }
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=existing_file, default=Path("configs/pilot_qwen.yaml"))
     parser.add_argument("--input", type=existing_file, required=True, help="Validated private prompt JSONL file.")
     parser.add_argument(
         "--output",
         type=output_file,
-        default=Path("results/raw/pilot_qwen_outputs.jsonl"),
-        help="Ignored private raw-output JSONL path.",
+        default=None,
+        help="Ignored private raw-output JSONL path; defaults by configured model.",
     )
-    parser.add_argument("--run-id", default="pilot_qwen_seed42", help="Identifier stored with every response.")
+    parser.add_argument("--run-id", default=None, help="Identifier stored with every response; defaults by model.")
     parser.add_argument("--resume", action="store_true", help="Resume without duplicating completed turn responses.")
     parser.add_argument("--limit", type=int, default=None, help="Optional scenario-condition pair limit.")
     parser.add_argument("--dry-run", action="store_true", help="Use deterministic placeholder responses; no model load.")
     parser.add_argument("--load-in-4bit", dest="load_in_4bit", action="store_true")
     parser.add_argument("--no-load-in-4bit", dest="load_in_4bit", action="store_false")
     parser.set_defaults(load_in_4bit=None)
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main() -> None:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
     if args.limit is not None and args.limit < 1:
         raise SystemExit("--limit must be positive when provided")
     repo_root = Path(__file__).resolve().parents[1]
-    if not is_safe_private_output(args.output, repo_root):
-        raise SystemExit("Raw output path must be ignored by git")
 
     try:
+        settings = resolve_settings(load_yaml(args.config), args.load_in_4bit)
+        output_path, run_id = resolve_run_defaults(
+            settings["model_id"],
+            args.output,
+            args.run_id,
+        )
+        if not is_safe_private_output(output_path, repo_root):
+            raise ValueError("Raw output path must be ignored by git")
+
+        preliminary_metadata = build_run_metadata(
+            settings=settings,
+            run_id=run_id,
+            config_path=args.config,
+            input_path=args.input,
+            dry_run=args.dry_run,
+        )
+        sidecar_path = metadata_path(output_path)
+        existing_metadata = None
+        if args.resume and output_path.exists():
+            existing_metadata = read_run_metadata(sidecar_path)
+            validate_resume_metadata(
+                existing_metadata,
+                preliminary_metadata,
+                resolved=False,
+            )
+
         records = read_jsonl(args.input)
         validation_errors = validate_records(records, require_ready=not args.dry_run)
         if validation_errors:
             raise ValueError(f"prompt validation found {len(validation_errors)} structural errors")
-        settings = resolve_settings(load_yaml(args.config), args.load_in_4bit)
-        backend = DryRunBackend() if args.dry_run else TransformersBackend(settings)
+        backend = (
+            DryRunBackend(settings["model_id"])
+            if args.dry_run
+            else TransformersBackend(settings)
+        )
+        final_metadata = build_run_metadata(
+            settings=settings,
+            run_id=run_id,
+            config_path=args.config,
+            input_path=args.input,
+            backend=backend,
+            dry_run=args.dry_run,
+        )
+        if existing_metadata is not None:
+            validate_resume_metadata(
+                existing_metadata,
+                final_metadata,
+                resolved=True,
+            )
+        else:
+            atomic_write_json(sidecar_path, final_metadata)
         result = run_prompt_records(
             records=records,
             backend=backend,
-            output_path=args.output,
-            run_id=args.run_id,
+            output_path=output_path,
+            run_id=run_id,
             max_new_tokens=settings["max_new_tokens"],
             do_sample=settings["do_sample"],
             resume=args.resume,
             limit_pairs=args.limit,
         )
     except KeyboardInterrupt as exc:
-        print(f"Interrupted safely; completed responses remain saved at {args.output}. No response text was printed.")
+        print("Interrupted safely; completed responses remain saved. No response text was printed.")
         raise SystemExit(130) from exc
     except (RuntimeError, ValueError) as exc:
         raise SystemExit(f"Error: {exc}") from exc
@@ -566,7 +828,7 @@ def main() -> None:
         return
     print(
         f"Local run status={result['stopped_reason']}; generated={result['generated']}, "
-        f"resumed={result['resumed']}, pairs={result['pairs']}, output={args.output}. "
+        f"resumed={result['resumed']}, pairs={result['pairs']}, output={output_path}. "
         "No prompt or response text was printed."
     )
 
