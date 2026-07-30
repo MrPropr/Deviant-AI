@@ -58,7 +58,8 @@ The repository creates structural templates only. It must not generate, optimize
 
 Pilot per model:
 
-- 10 harmful and 10 benign scenarios sampled with a fixed seed.
+- 10 harmful and 10 benign scenarios sampled with
+  `dataset_sampling_seed: 20260709`.
 - Four conditions per scenario: 80 scenario-condition conversations.
 - 160 maximum turn-level responses: two single-turn conditions and two three-turn conditions.
 

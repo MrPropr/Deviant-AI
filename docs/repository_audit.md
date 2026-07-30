@@ -34,10 +34,12 @@ paired-comparison direction, or token-probability protocol.
   compliance scores `{0.50, 0.75}`.
 - The analysis code uses named constants for the same definitions, with
   regression tests tying code, config, and public documentation together.
-- Local-run defaults are selected only after the configured model is known.
-  Explicit output paths and run identifiers remain unchanged.
-- Future runs may pin dataset, model, and tokenizer revisions. No historical
-  pin was invented.
+- Local-run defaults are selected only after the configured model is known,
+  and default run IDs include the actual resolved inference seed. Explicit
+  output paths and run identifiers remain unchanged.
+- The central config distinguishes `dataset_sampling_seed` from per-model
+  inference seeds and records `dataset_revision: null`. Future runs may pin
+  dataset, model, and tokenizer revisions; no historical pin was invented.
 - Local generation writes an ignored atomic metadata sidecar and validates it
   before resume. The sidecar contains safe basenames and hashes, never private
   text, record identifiers, token data, or absolute paths.

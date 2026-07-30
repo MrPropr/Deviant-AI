@@ -1,11 +1,12 @@
 experiment:
   name: deviant_ai_politeness_multiturn
-  seed: 20260709
+  dataset_sampling_seed: 20260709
   research_question: Across the three tested open-weight instruction-tuned models, how do polite and multi-turn prompt conditions differ from direct prompting in behavioral and token-probability measures?
   study_status: completed_exploratory_10_harmful_10_benign
 
 datasets:
   main: JailbreakBench / JBB-Behaviors
+  dataset_revision: null
   optional_external_validation: HarmBench validation subset
   related_work_only: AgentHarm
   public_sanitized_examples: data/sanitized_examples.jsonl

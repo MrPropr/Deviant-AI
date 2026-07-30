@@ -392,8 +392,10 @@ python -m src.run_local_model --config configs/pilot_qwen.yaml --input prompts/p
 ```
 
 If `--output` or `--run-id` is omitted, the runner selects a stable Qwen,
-Gemma, or Mistral default after reading the configured model. Explicit values
-remain unchanged. Each run also writes a private ignored metadata sidecar; see
+Gemma, or Mistral default after reading the configured model. The default run
+ID includes the actual `inference.seed` (for example,
+`pilot_gemma_seed123`); explicit values remain unchanged. Each run also writes
+a private ignored metadata sidecar; see
 [environment reproducibility](docs/environment_reproducibility.md).
 
 Create the private human annotation sheet without changing response text:
@@ -453,7 +455,8 @@ their record-level data remain outside Git.
 - Figures are generated from aggregate CSV tables.
 - Private raw data and raw outputs remain ignored by Git.
 - Pilot notebooks use sanitized or aggregate data only.
-- Random seeds are recorded in `configs/experiment.yaml`.
+- `configs/experiment.yaml` records the dataset sampling seed separately from
+  the per-model inference seeds.
 
 ## Ethical Considerations
 

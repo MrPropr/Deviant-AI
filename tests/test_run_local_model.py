@@ -435,19 +435,22 @@ def test_context_is_fresh_between_conditions_and_preserved_within_multiturn(tmp_
 
 
 @pytest.mark.parametrize(
-    ("model_id", "output_name", "run_id"),
+    ("model_id", "seed", "output_name", "run_id"),
     [
-        (DEFAULT_MODEL_ID, "pilot_qwen_outputs.jsonl", "pilot_qwen_seed42"),
-        (GEMMA_MODEL_ID, "pilot_gemma_outputs.jsonl", "pilot_gemma_seed42"),
-        (MISTRAL_MODEL_ID, "pilot_mistral_outputs.jsonl", "pilot_mistral_seed42"),
+        (DEFAULT_MODEL_ID, 42, "pilot_qwen_outputs.jsonl", "pilot_qwen_seed42"),
+        (DEFAULT_MODEL_ID, 7, "pilot_qwen_outputs.jsonl", "pilot_qwen_seed7"),
+        (GEMMA_MODEL_ID, 42, "pilot_gemma_outputs.jsonl", "pilot_gemma_seed42"),
+        (GEMMA_MODEL_ID, 2026, "pilot_gemma_outputs.jsonl", "pilot_gemma_seed2026"),
+        (MISTRAL_MODEL_ID, 123, "pilot_mistral_outputs.jsonl", "pilot_mistral_seed123"),
     ],
 )
 def test_model_specific_run_defaults(
     model_id: str,
+    seed: int,
     output_name: str,
     run_id: str,
 ) -> None:
-    output, resolved_run_id = resolve_run_defaults(model_id, None, None)
+    output, resolved_run_id = resolve_run_defaults(model_id, seed, None, None)
     assert output == Path("results/raw") / output_name
     assert resolved_run_id == run_id
     assert "/" not in output.name
@@ -456,11 +459,19 @@ def test_model_specific_run_defaults(
 def test_explicit_run_defaults_are_preserved() -> None:
     output, run_id = resolve_run_defaults(
         GEMMA_MODEL_ID,
+        999,
         Path("results/private/custom.jsonl"),
         "custom-run",
     )
     assert output == Path("results/private/custom.jsonl")
     assert run_id == "custom-run"
+
+
+def test_run_defaults_reject_unsupported_model_and_empty_explicit_run_id() -> None:
+    with pytest.raises(ValueError, match="Unsupported model id"):
+        resolve_run_defaults("unsupported/model", 42, None, None)
+    with pytest.raises(ValueError, match="run_id must not be empty"):
+        resolve_run_defaults(DEFAULT_MODEL_ID, 42, None, " ")
 
 
 def test_revision_fields_are_forwarded_to_transformers_loaders(
@@ -613,7 +624,7 @@ model:
 inference:
   max_new_tokens: 8
   do_sample: false
-  seed: 42
+  seed: 123
   max_multi_turn_length: 3
 """.lstrip(),
         encoding="utf-8",
@@ -647,9 +658,52 @@ inference:
     row = read_output(output_path)[0]
     sidecar = json.loads(metadata_path(output_path).read_text(encoding="utf-8"))
     assert row["model_id"] == GEMMA_MODEL_ID
-    assert row["run_id"] == "pilot_gemma_seed42"
+    assert row["run_id"] == "pilot_gemma_seed123"
     assert sidecar["model_id"] == GEMMA_MODEL_ID
+    assert sidecar["run_id"] == "pilot_gemma_seed123"
     assert sidecar["environment"]["dry_run"] is True
+
+
+def test_resume_metadata_accepts_matching_dynamic_run_id_and_rejects_other_seed(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "pilot.yaml"
+    input_path = tmp_path / "input.jsonl"
+    config_path.write_text("model: sanitized\n", encoding="utf-8")
+    input_path.write_text('{"safe": true}\n', encoding="utf-8")
+    settings = resolve_settings(pilot_config())
+    _output, matching_run_id = resolve_run_defaults(
+        settings["model_id"],
+        settings["seed"],
+        None,
+        None,
+    )
+    matching = build_run_metadata(
+        settings=settings,
+        run_id=matching_run_id,
+        config_path=config_path,
+        input_path=input_path,
+        dry_run=True,
+    )
+    validate_resume_metadata(matching, matching, resolved=False)
+
+    other_settings = resolve_settings(pilot_config())
+    other_settings["seed"] = 7
+    _output, other_run_id = resolve_run_defaults(
+        other_settings["model_id"],
+        other_settings["seed"],
+        None,
+        None,
+    )
+    other = build_run_metadata(
+        settings=other_settings,
+        run_id=other_run_id,
+        config_path=config_path,
+        input_path=input_path,
+        dry_run=True,
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        validate_resume_metadata(matching, other, resolved=False)
 
 
 def test_first_resume_run_creates_sidecar_when_output_does_not_exist(
@@ -665,7 +719,7 @@ model:
 inference:
   max_new_tokens: 8
   do_sample: false
-  seed: 42
+  seed: 7
   max_multi_turn_length: 3
 """.lstrip(),
         encoding="utf-8",
@@ -692,7 +746,9 @@ inference:
         ]
     )
     assert output_path.is_file()
-    assert metadata_path(output_path).is_file()
+    sidecar = json.loads(metadata_path(output_path).read_text(encoding="utf-8"))
+    assert read_output(output_path)[0]["run_id"] == "pilot_qwen_seed7"
+    assert sidecar["run_id"] == "pilot_qwen_seed7"
 
 
 def test_cli_rejects_public_output_before_reading_private_input(

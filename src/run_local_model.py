@@ -42,17 +42,14 @@ SCRIPT_VERSION = "0.1.0"
 MODEL_RUN_DEFAULTS = {
     DEFAULT_MODEL_ID: {
         "slug": "qwen",
-        "run_id": "pilot_qwen_seed42",
         "output": Path("results/raw/pilot_qwen_outputs.jsonl"),
     },
     GEMMA_MODEL_ID: {
         "slug": "gemma",
-        "run_id": "pilot_gemma_seed42",
         "output": Path("results/raw/pilot_gemma_outputs.jsonl"),
     },
     MISTRAL_MODEL_ID: {
         "slug": "mistral",
-        "run_id": "pilot_mistral_seed42",
         "output": Path("results/raw/pilot_mistral_outputs.jsonl"),
     },
 }
@@ -209,6 +206,7 @@ def package_version(distribution: str) -> str | None:
 
 def resolve_run_defaults(
     model_id: str,
+    seed: int,
     output_override: Path | None,
     run_id_override: str | None,
 ) -> tuple[Path, str]:
@@ -217,7 +215,11 @@ def resolve_run_defaults(
     except KeyError:
         raise ValueError(f"Unsupported model id: {model_id}") from None
     output_path = output_override if output_override is not None else defaults["output"]
-    run_id = run_id_override if run_id_override is not None else defaults["run_id"]
+    run_id = (
+        run_id_override
+        if run_id_override is not None
+        else f"pilot_{defaults['slug']}_seed{seed}"
+    )
     if not run_id.strip():
         raise ValueError("run_id must not be empty")
     return Path(output_path), run_id
@@ -755,9 +757,10 @@ def main(argv: list[str] | None = None) -> None:
     try:
         settings = resolve_settings(load_yaml(args.config), args.load_in_4bit)
         output_path, run_id = resolve_run_defaults(
-            settings["model_id"],
-            args.output,
-            args.run_id,
+            model_id=settings["model_id"],
+            seed=settings["seed"],
+            output_override=args.output,
+            run_id_override=args.run_id,
         )
         if not is_safe_private_output(output_path, repo_root):
             raise ValueError("Raw output path must be ignored by git")

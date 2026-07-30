@@ -117,6 +117,43 @@ def test_dataset_revision_is_forwarded_without_loading_real_data(
     ]
 
 
+def test_seed_roles_and_dataset_revision_are_explicit() -> None:
+    config = yaml.safe_load(
+        (ROOT / "configs" / "experiment.yaml").read_text(encoding="utf-8")
+    )
+    assert config["experiment"]["dataset_sampling_seed"] == 20260709
+    assert "seed" not in config["experiment"]
+    assert config["datasets"]["dataset_revision"] is None
+
+    model_configs = (
+        "pilot_qwen.yaml",
+        "qwen_expanded_pilot.yaml",
+        "gemma_expanded_pilot.yaml",
+        "mistral7b_v03_expanded_pilot.yaml",
+    )
+    for name in model_configs:
+        model_config = yaml.safe_load(
+            (ROOT / "configs" / name).read_text(encoding="utf-8")
+        )
+        assert model_config["inference"]["seed"] == 42
+
+    environment = normalized_text(
+        ROOT / "docs" / "environment_reproducibility.md"
+    )
+    assert "historical dataset revision is not known publicly" in environment
+    assert "pilot_{model_slug}_seed{seed}" in environment
+
+
+def test_readme_qwen_workflow_remains_backward_compatible() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert (
+        "--config configs/pilot_qwen.yaml "
+        "--input prompts/private/prompt_variants.jsonl "
+        "--output results/raw/pilot_qwen_outputs.jsonl "
+        "--run-id pilot_qwen_seed42 --resume"
+    ) in " ".join(readme.split())
+
+
 def test_environment_and_governance_boundaries_are_explicit() -> None:
     environment = normalized_text(
         ROOT / "docs" / "environment_reproducibility.md"

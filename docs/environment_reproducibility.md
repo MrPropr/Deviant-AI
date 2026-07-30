@@ -25,7 +25,10 @@ generation or reconstruct historical scientific environments.
 ## Revision support for future runs
 
 `src.prepare_dataset` accepts an optional `--dataset-revision` and forwards it
-to `datasets.load_dataset`. Local model configs may optionally specify:
+to `datasets.load_dataset`. The central config records
+`datasets.dataset_revision: null` because the historical dataset revision is
+not known publicly; this is prospective support rather than a reconstructed
+historical pin. Local model configs may optionally specify:
 
 ```yaml
 model:
@@ -52,3 +55,12 @@ or run metadata without printing private values.
 
 These controls improve prospective reproducibility. They do not retroactively
 identify the environment used for already published tables.
+
+## Seed roles
+
+`experiment.dataset_sampling_seed` controls the fixed scenario sample.
+`inference.seed` in each model config controls deterministic generation for
+that model run. When no explicit `--run-id` is supplied, the local runner uses
+the resolved model slug and actual inference seed:
+`pilot_{model_slug}_seed{seed}`. Existing published results were not
+recalculated by this naming correction.

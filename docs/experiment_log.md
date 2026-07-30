@@ -60,3 +60,7 @@ Use this file to record high-level, public-safe experiment decisions.
   revision forwarding, private generation metadata sidecars, dynamic
   cross-model behavioral plot annotations, and public Mistral behavioral
   figure reproduction.
+- Clarified seed metadata: default run IDs now derive from the actual
+  per-model inference seed, the dataset sampling seed has a specific config
+  name, and the central dataset revision remains null because no historical
+  revision is publicly established. Scientific results were unchanged.
