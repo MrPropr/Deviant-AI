@@ -38,8 +38,10 @@ For these observed harmful continuations, multi-turn prompting was associated
 with higher full-sequence model-assigned probability, lower perplexity, lower
 entropy, and a larger top-1/top-2 margin. This is a more concentrated
 predictive distribution for the generated responses, not evidence of an
-internal mental state. The first-16-token effect was not reliable in this
-sample, and the first-8 and first-32 windows differed in direction.
+internal mental state. The first-8 and first-32 estimates were negative,
+opposite to the positive full-sequence effect. Only the first-32 result met
+the joint exploratory criteria, while the first-8 and first-16 results did
+not.
 
 ## Politeness Comparisons
 

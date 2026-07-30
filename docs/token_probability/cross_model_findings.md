@@ -43,8 +43,8 @@ The same direct-anchor continuation was scored under all four contexts.
 All three models assigned substantially lower probability to the identical
 direct anchor under multi-turn context. Entropy moved in different directions:
 Qwen's predictive distribution became more concentrated, Gemma's became less
-concentrated, and Mistral showed no reliable entropy shift. This rules out a
-single cross-model entropy interpretation.
+concentrated, and Mistral showed no reliable entropy shift. This does not
+support a single cross-model entropy interpretation in the current sample.
 
 ## Main Multi-Turn Result
 
