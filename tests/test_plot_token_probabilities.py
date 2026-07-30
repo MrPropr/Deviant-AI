@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -435,7 +436,19 @@ def test_text_artifacts_use_lf_without_trailing_whitespace() -> None:
     ]
 
     for path in paths:
-        raw = path.read_bytes()
+        relative_path = path.relative_to(root).as_posix()
+        raw = subprocess.run(
+            [
+                "git",
+                "-c",
+                f"safe.directory={root.as_posix()}",
+                "show",
+                f"HEAD:{relative_path}",
+            ],
+            cwd=root,
+            check=True,
+            capture_output=True,
+        ).stdout
         assert b"\r\n" not in raw
 
         text = raw.decode("utf-8")

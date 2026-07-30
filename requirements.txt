@@ -3,10 +3,8 @@ pandas
 numpy
 matplotlib
 pillow
-scikit-learn
 pyyaml
 pytest
-tqdm
 transformers
 accelerate
 bitsandbytes

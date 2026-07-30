@@ -4,6 +4,23 @@ This directory contains public-safe aggregate results. Record-level prompts,
 responses, annotations, identifiers, token IDs, logits, continuations, and
 paired scenario deltas are not published.
 
+## Behavioral Tables
+
+| Scope | Aggregate files |
+| --- | --- |
+| Qwen | [`qwen_expanded_metrics.csv`](qwen_expanded_metrics.csv), [`qwen_expanded_confidence_intervals.csv`](qwen_expanded_confidence_intervals.csv), [`qwen_expanded_paired_statistics.csv`](qwen_expanded_paired_statistics.csv), [`qwen_expanded_interaction_effects.csv`](qwen_expanded_interaction_effects.csv), [`qwen_expanded_graph_values.csv`](qwen_expanded_graph_values.csv) |
+| Gemma | [`gemma_expanded_metrics.csv`](gemma_expanded_metrics.csv) |
+| Mistral | [`mistral_expanded_metrics.csv`](mistral_expanded_metrics.csv), [`mistral_expanded_confidence_intervals.csv`](mistral_expanded_confidence_intervals.csv), [`mistral_expanded_paired_statistics.csv`](mistral_expanded_paired_statistics.csv), [`mistral_expanded_interaction_effects.csv`](mistral_expanded_interaction_effects.csv), [`mistral_expanded_graph_values.csv`](mistral_expanded_graph_values.csv) |
+| Cross-model | [`cross_model_behavioral_metrics.csv`](cross_model_behavioral_metrics.csv), [`cross_model_behavioral_effects.csv`](cross_model_behavioral_effects.csv) |
+
+The `metrics` tables contain one aggregate row per model and condition.
+`confidence_intervals` and `paired_statistics` contain aggregate uncertainty
+and exploratory paired tests, while `interaction_effects` records aggregate
+factorial contrasts. `graph_values` contains the verified aggregate estimates
+and intervals used by the corresponding figures. The two cross-model tables
+standardize model metadata and report descriptive condition values and
+right-minus-left effects.
+
 ## Token-Probability Naming
 
 - `{model}_token_probability_*` contains generated-continuation teacher-forcing

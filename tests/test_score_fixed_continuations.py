@@ -4,13 +4,14 @@ import json
 
 import pytest
 
-from src.run_local_model import DEFAULT_MODEL_ID
+from src.run_local_model import DEFAULT_MODEL_ID, GEMMA_MODEL_ID, MISTRAL_MODEL_ID
 from src.score_fixed_continuations import (
     CONDITIONS,
     DETAIL_FIELDS,
     FORBIDDEN_DETAIL_FIELDS,
     SyntheticScoringBackend,
     SyntheticTokenizer,
+    default_run_id,
     parse_args,
     read_jsonl,
     run,
@@ -18,6 +19,18 @@ from src.score_fixed_continuations import (
     tokenize_scenario,
     validate_input_records,
 )
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected"),
+    (
+        (DEFAULT_MODEL_ID, "qwen_fixed_continuation_seed42"),
+        (GEMMA_MODEL_ID, "gemma_fixed_continuation_seed42"),
+        (MISTRAL_MODEL_ID, "mistral_fixed_continuation_seed42"),
+    ),
+)
+def test_default_run_id_is_model_specific(model_id: str, expected: str) -> None:
+    assert default_run_id(model_id, 42) == expected
 
 
 def make_scenario(

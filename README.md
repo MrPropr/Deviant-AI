@@ -308,6 +308,11 @@ docs/       Rubric, ethics notes, and experiment log.
 tests/      Schema and config tests.
 ```
 
+Use the [documentation index](docs/README.md), the
+[aggregate table index](tables/README.md), and the
+[aggregate figure index](figures/README.md) to navigate the public artifacts
+and their reproduction status.
+
 ## Safety And Data Handling Rules
 
 - Do not include raw harmful prompts in public files.
