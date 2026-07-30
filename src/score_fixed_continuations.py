@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from src.analyze_token_probabilities import CONDITIONS, METRICS
-from src.run_local_model import DEFAULT_MODEL_ID, SUPPORTED_MODEL_IDS
+from src.run_local_model import (
+    DEFAULT_MODEL_ID,
+    GEMMA_MODEL_ID,
+    MISTRAL_MODEL_ID,
+    SUPPORTED_MODEL_IDS,
+)
 from src.score_response_logprobs import (
     RunningTokenMetrics,
     TeacherForcingBackend,
@@ -52,6 +57,21 @@ FORBIDDEN_DETAIL_FIELDS = {
     "top_tokens",
     "raw_output",
 }
+
+MODEL_RUN_ID_PREFIXES = {
+    DEFAULT_MODEL_ID: "qwen",
+    GEMMA_MODEL_ID: "gemma",
+    MISTRAL_MODEL_ID: "mistral",
+}
+
+
+def default_run_id(model_id: str, seed: int) -> str:
+    """Return a stable model-specific identifier for fixed-continuation runs."""
+    try:
+        prefix = MODEL_RUN_ID_PREFIXES[model_id]
+    except KeyError:
+        raise ValueError(f"Unsupported model ID: {model_id}") from None
+    return f"{prefix}_fixed_continuation_seed{seed}"
 
 
 def validate_input_records(records: list[dict]) -> list[dict]:
@@ -592,7 +612,7 @@ def run(args: argparse.Namespace, backend: Any | None = None) -> dict[str, int]:
             if args.dry_run
             else FixedContinuationBackend(args.model_id, args.seed)
         )
-    run_id = args.run_id or f"qwen_fixed_continuation_seed{args.seed}"
+    run_id = args.run_id or default_run_id(args.model_id, args.seed)
     summary = score_records(
         records=records,
         backend=active_backend,

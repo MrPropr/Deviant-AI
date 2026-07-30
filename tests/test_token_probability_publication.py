@@ -469,13 +469,9 @@ def test_published_cross_model_pngs_are_nonempty_and_public_safe() -> None:
 
 def test_documentation_links_resolve_and_indexes_cover_all_models() -> None:
     documents = [
-        ROOT / "README.md",
-        ROOT / "tables" / "README.md",
-        ROOT / "figures" / "token_probabilities" / "README.md",
-        ROOT / "docs" / "token_probability" / "README.md",
-        ROOT / "docs" / "token_probability" / "cross_model_findings.md",
-        ROOT / "docs" / "token_probability" / "mistral_teacher_forcing_findings.md",
-        ROOT / "docs" / "token_probability" / "mistral_fixed_continuation_findings.md",
+        path
+        for path in ROOT.rglob("*.md")
+        if ".git" not in path.parts and ".pytest_cache" not in path.parts
     ]
     link_pattern = re.compile(r"!?\[[^\]]+\]\(([^)]+)\)")
     for document in documents:
@@ -552,15 +548,19 @@ def test_ci_workflow_is_minimal_and_public_safe() -> None:
     steps = job["steps"]
     uses = {step.get("uses") for step in steps}
     commands = {step.get("run") for step in steps}
+    checkout = next(step for step in steps if step.get("uses") == "actions/checkout@v4")
+    whitespace_step = next(step for step in steps if step.get("name") == "Check diff whitespace")
     assert {"actions/checkout@v4", "actions/setup-python@v5"} <= uses
+    assert checkout["with"]["fetch-depth"] == "0"
     assert {
         "python -m pip install --upgrade pip",
         "python -m pip install -r requirements.txt",
         "python -m pip install -e .",
         "pytest -q",
         "python -m compileall src tests",
-        "git diff --check",
     } <= commands
+    assert 'git diff --check "${BASE_SHA}...${HEAD_SHA}"' in whitespace_step["run"]
+    assert "git show --check --format=" in whitespace_step["run"]
 
     workflow_text = workflow_path.read_text(encoding="utf-8").lower()
     forbidden = (
