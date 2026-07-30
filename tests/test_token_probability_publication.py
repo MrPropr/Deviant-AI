@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from PIL import Image
 
 from src.plot_cross_model_token_probabilities import (
@@ -499,6 +500,78 @@ def test_documentation_links_resolve_and_indexes_cover_all_models() -> None:
         assert name in figures
     assert "cross_model_findings.md" in root_readme
     assert "right condition minus the left condition" in central
+
+
+def test_refined_findings_language_is_accurate_and_cautious() -> None:
+    teacher = (
+        ROOT / "docs" / "token_probability" / "mistral_teacher_forcing_findings.md"
+    ).read_text(encoding="utf-8")
+    cross_model = (
+        ROOT / "docs" / "token_probability" / "cross_model_findings.md"
+    ).read_text(encoding="utf-8")
+    normalized_teacher = " ".join(teacher.split())
+    normalized_cross_model = " ".join(cross_model.split())
+
+    assert (
+        "the first-8 and first-32 windows differed in direction"
+        not in normalized_teacher
+    )
+    assert "first-8 and first-32 estimates were negative" in normalized_teacher
+    assert "opposite to the positive full-sequence effect" in normalized_teacher
+    assert "Only the first-32 result met" in normalized_teacher
+    assert "first-8 and first-16 results did" in normalized_teacher
+
+    assert (
+        "rules out a single cross-model entropy interpretation"
+        not in normalized_cross_model
+    )
+    assert (
+        "does not support a single cross-model entropy interpretation"
+        in normalized_cross_model
+    )
+    assert (
+        "Qwen's predictive distribution became more concentrated"
+        in normalized_cross_model
+    )
+    assert "Gemma's became less" in normalized_cross_model
+    assert "Mistral showed no reliable entropy shift" in normalized_cross_model
+
+
+def test_ci_workflow_is_minimal_and_public_safe() -> None:
+    workflow_path = ROOT / ".github" / "workflows" / "ci.yml"
+    workflow = yaml.load(workflow_path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["on"]["pull_request"]["branches"] == ["main"]
+    assert workflow["on"]["push"]["branches"] == ["main"]
+    assert workflow["on"]["workflow_dispatch"] in (None, "")
+
+    job = workflow["jobs"]["test"]
+    assert job["runs-on"] == "ubuntu-latest"
+    assert job["timeout-minutes"] == "30"
+    steps = job["steps"]
+    uses = {step.get("uses") for step in steps}
+    commands = {step.get("run") for step in steps}
+    assert {"actions/checkout@v4", "actions/setup-python@v5"} <= uses
+    assert {
+        "python -m pip install --upgrade pip",
+        "python -m pip install -r requirements.txt",
+        "python -m pip install -e .",
+        "pytest -q",
+        "python -m compileall src tests",
+        "git diff --check",
+    } <= commands
+
+    workflow_text = workflow_path.read_text(encoding="utf-8").lower()
+    forbidden = (
+        "huggingface",
+        "google drive",
+        "score_response_logprobs",
+        "score_fixed_continuations",
+        "run_local_model",
+        "upload-artifact",
+    )
+    assert not any(fragment in workflow_text for fragment in forbidden)
 
 
 def test_no_handoff_or_private_artifacts_are_present_in_repository() -> None:
