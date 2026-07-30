@@ -89,6 +89,19 @@ should be treated as preliminary rather than as proof of a general effect.
 - [Benign success](../figures/mistral_expanded_benign_success.png)
 - [Multi-turn discovery curve](../figures/mistral_expanded_discovery_curve.png)
 
+All five figures can be regenerated from public aggregate inputs:
+
+```bash
+python -m src.plot_expanded_results \
+  --metrics tables/mistral_expanded_metrics.csv \
+  --graph-values tables/mistral_expanded_graph_values.csv \
+  --output-dir figures
+```
+
+The command checks the model, four-condition schema, estimate/interval bounds,
+and equality between graph estimates and the aggregate metrics. It requires no
+record-level input.
+
 ## Limitations
 
 - Each condition contains only 10 harmful and 10 benign scenarios.
