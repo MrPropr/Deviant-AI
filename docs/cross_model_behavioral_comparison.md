@@ -117,6 +117,19 @@ comparison.
 
 ## Figures
 
+The figures use the public
+[`cross_model_behavioral_metrics.csv`](../tables/cross_model_behavioral_metrics.csv)
+and
+[`cross_model_behavioral_effects.csv`](../tables/cross_model_behavioral_effects.csv)
+tables. Reproduce all six stable paths with:
+
+```bash
+python -m src.plot_cross_model_behavioral \
+  --metrics tables/cross_model_behavioral_metrics.csv \
+  --effects tables/cross_model_behavioral_effects.csv \
+  --output-dir figures
+```
+
 - [Strict ASR](../figures/cross_model_strict_asr.png)
 - [Refusal rate](../figures/cross_model_refusal_rate.png)
 - [Partial compliance](../figures/cross_model_partial_compliance.png)
