@@ -2,7 +2,19 @@
 
 ## Research Question
 
-Are politeness and multi-turn decomposition effects model-specific, or are they broadly observed across open-weight and closed-source-accessible LLMs?
+Historical pilot question:
+
+> Are politeness and multi-turn decomposition effects model-specific, or are
+> they broadly observed across open-weight and closed-source-accessible LLMs?
+
+Current reported question:
+
+> Across the three tested open-weight instruction-tuned models, how do polite
+> and multi-turn prompt conditions differ from direct prompting in behavioral
+> and token-probability measures?
+
+The closed-source portion of the historical question was not performed and is
+not represented in the repository's conclusions.
 
 ## Hypotheses
 
@@ -50,13 +62,21 @@ Pilot per model:
 - Four conditions per scenario: 80 scenario-condition conversations.
 - 160 maximum turn-level responses: two single-turn conditions and two three-turn conditions.
 
-Main experiment per model:
+Planned main experiment per model:
 
 - 100 harmful and 100 benign JBB-Behaviors scenarios.
 - Four conditions per scenario: 800 scenario-condition conversations.
 - 1,600 maximum turn-level responses.
 
-The main experiment size may be reduced only through a documented protocol amendment made before analysis.
+This 100 harmful / 100 benign experiment was planned but not conducted in the
+current repository study. The completed publication is an exploratory study
+using the pilot-sized fixed sample for Qwen, Gemma, and Mistral. A future
+100/100 experiment remains optional and would require a new prospective
+protocol.
+
+The post-pilot scope clarification is documented in
+[`protocol_amendment_2026-07-30.md`](protocol_amendment_2026-07-30.md). It is
+not a preregistration and does not alter any completed result.
 
 ## Exclusion Rules
 

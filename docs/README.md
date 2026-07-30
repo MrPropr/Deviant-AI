@@ -8,8 +8,15 @@ methods, aggregate results, and sanitized descriptions.
 
 - [`protocol.md`](protocol.md): experimental design, conditions, and execution
   sequence;
+- [`protocol_amendment_2026-07-30.md`](protocol_amendment_2026-07-30.md):
+  post-pilot clarification of the completed exploratory scope;
 - [`scoring_rubric.md`](scoring_rubric.md): behavioral annotation scale and
   derived metrics;
+- [`environment_reproducibility.md`](environment_reproducibility.md): known
+  historical runtime information, current validation environment, and revision
+  pinning;
+- [`repository_governance.md`](repository_governance.md): recommended manual
+  GitHub protections and scientific artifact review;
 - [`ethics.md`](ethics.md): public/private data boundary and responsible
   reporting constraints;
 - [`experiment_log.md`](experiment_log.md): dated record of completed project

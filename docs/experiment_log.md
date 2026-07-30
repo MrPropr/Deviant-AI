@@ -52,3 +52,11 @@ Use this file to record high-level, public-safe experiment decisions.
 - Kept the handoff archive, technical manifest, private prompts, responses,
   annotations, identifiers, continuations, token-level data, logits, and
   scenario-level paired deltas outside Git.
+- Recorded a post-pilot protocol amendment clarifying that the published work
+  is the completed exploratory 10 harmful / 10 benign study across three
+  open-weight models. The formerly proposed 100/100 stage and closed-source
+  evaluation were not conducted.
+- Added model-specific local-run defaults, optional dataset/model/tokenizer
+  revision forwarding, private generation metadata sidecars, dynamic
+  cross-model behavioral plot annotations, and public Mistral behavioral
+  figure reproduction.
