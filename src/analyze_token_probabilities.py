@@ -411,8 +411,12 @@ def safe_spearman(
         second_array,
     )
 
+    statistic = getattr(result, "statistic", None)
+    if statistic is None:
+        statistic = result.correlation
+
     return (
-        float(result.statistic),
+        float(statistic),
         float(result.pvalue),
     )
 
@@ -573,12 +577,21 @@ def wilcoxon_test(
     if np.allclose(array, 0.0):
         return 0.0, 1.0
 
-    result = stats.wilcoxon(
-        array,
-        zero_method="wilcox",
-        alternative="two-sided",
-        method="auto",
-    )
+    try:
+        result = stats.wilcoxon(
+            array,
+            zero_method="wilcox",
+            alternative="two-sided",
+            method="auto",
+        )
+    except TypeError:
+        # SciPy versions before 1.9 use ``mode`` for the same selection.
+        result = stats.wilcoxon(
+            array,
+            zero_method="wilcox",
+            alternative="two-sided",
+            mode="auto",
+        )
 
     return (
         float(result.statistic),

@@ -257,6 +257,42 @@ See the
 for the full tables, interpretation, statistical scope, limitations, and
 privacy statement.
 
+## Token-Probability Analysis
+
+Two complementary protocols are complete for Qwen, Gemma, and Mistral.
+Generated-continuation teacher forcing scores each observed response under the
+context that produced it, so context, response content, length, and stopping
+behavior vary together. Fixed continuation scores the identical
+direct-condition anchor under all four contexts, better isolating context
+sensitivity while remaining dependent on the chosen anchor.
+
+| Model | Generated-continuation teacher forcing | Fixed continuation |
+| --- | --- | --- |
+| Qwen/Qwen2.5-7B-Instruct | Complete | Complete |
+| google/gemma-2-9b-it | Complete | Complete |
+| mistralai/Mistral-7B-Instruct-v0.3 | Complete | Complete |
+
+Across models, multi-turn context produced the largest and most consistent
+distributional changes. All three models assigned substantially lower
+probability to the same direct anchor under multi-turn context, while entropy
+directions differed by model. Politeness effects were smaller and
+model-dependent. These are descriptive predictive-distribution results, not
+direct safety measures or causal effects.
+
+Start with the
+[central token-probability index](docs/token_probability/README.md) and the
+[cross-model findings](docs/token_probability/cross_model_findings.md).
+The [aggregate table index](tables/README.md) links every stable Qwen, Gemma,
+and Mistral summary and paired-test table. Primary paired inputs are:
+[Qwen generated](tables/qwen_token_probability_paired_tests.csv),
+[Qwen fixed](tables/qwen_fixed_continuation_paired_tests.csv),
+[Gemma generated](tables/gemma_token_probability_paired.csv),
+[Gemma fixed](tables/gemma_fixed_continuation_paired.csv),
+[Mistral generated](tables/mistral_token_probability_paired_tests.csv), and
+[Mistral fixed](tables/mistral_fixed_continuation_paired_tests.csv).
+Aggregate figures and reproduction commands are indexed in
+[figures/token_probabilities/README.md](figures/token_probabilities/README.md).
+
 ## Repository Structure
 
 ```text
@@ -369,7 +405,13 @@ pytest
 
 ## Published Figures
 
-The repository contains verified behavioral figures for each completed model stage, six descriptive cross-model behavioral figures, six Qwen token-probability figures, and two Gemma teacher-forcing figures. Every published figure is derived from public aggregate tables or from a reviewed private pair input whose record-level data remain outside Git.
+The repository contains verified behavioral figures for each completed model
+stage, six descriptive cross-model behavioral figures, six backward-compatible
+Qwen token-probability figures, two Gemma token-probability figures, and three
+cross-model token-probability figures covering Qwen, Gemma, and Mistral. New
+cross-model figures are generated only from public aggregate tables. The two
+historical Qwen paired PNGs were rendered from reviewed private pair inputs;
+their record-level data remain outside Git.
 
 ## Reproducibility Checklist
 
@@ -407,11 +449,16 @@ This project is designed to study robustness without publishing harmful operatio
 - [x] Confidence intervals.
 - [x] Paired exploratory statistics.
 - [x] Verified public figures.
+- [x] Qwen generated-continuation teacher-forcing analysis.
+- [x] Qwen fixed-continuation analysis.
 - [x] Gemma 2 9B expanded experiment.
 - [x] Gemma teacher-forcing analysis.
 - [x] Gemma fixed-continuation analysis.
 - [x] Mistral 7B expanded experiment.
 - [x] Mistral annotation and technical validation.
 - [x] Mistral aggregate metrics and exploratory statistics.
+- [x] Mistral generated-continuation teacher-forcing analysis.
+- [x] Mistral fixed-continuation analysis.
+- [x] Cross-model token-probability comparison and aggregate figures.
 - [x] Full open-weight model comparison.
 - [ ] Final paper manuscript.
