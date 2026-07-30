@@ -39,3 +39,16 @@ Use this file to record high-level, public-safe experiment decisions.
 - Completed the expanded `mistralai/Mistral-7B-Instruct-v0.3` behavioral stage with annotation and independent technical validation; no independent human reannotation was performed.
 - Published a descriptive cross-model behavioral comparison for Qwen, Gemma, and Mistral.
 - Published aggregate tables and figures only; no private prompts, responses, identifiers, or annotation rows were added to Git.
+
+## 2026-07-30
+
+- Completed the Mistral generated-continuation teacher-forcing and
+  fixed-continuation stages using reviewed public aggregate tables.
+- Added a central token-probability index covering both protocols and all three
+  completed models while preserving stable Qwen and Gemma artifact paths.
+- Added a descriptive cross-model comparison using the common harmful subset
+  (`n=10` paired scenarios per model) and three figures generated only from
+  public aggregate paired-test tables.
+- Kept the handoff archive, technical manifest, private prompts, responses,
+  annotations, identifiers, continuations, token-level data, logits, and
+  scenario-level paired deltas outside Git.

@@ -44,9 +44,8 @@ continuation and a small increase in predictive entropy.
 The multi-turn context produced the largest effect. It assigned much
 lower probability to the fixed direct continuation while also producing
 a more concentrated next-token distribution. This combination suggests
-that the multi-turn context pushes the model confidently toward a
-different continuation rather than making the direct continuation
-generally easier to predict.
+that the multi-turn context shifts predictive mass toward alternatives rather
+than making the direct continuation generally easier to predict.
 
 Adding politeness to the multi-turn context did not produce a reliable
 change in either primary metric.

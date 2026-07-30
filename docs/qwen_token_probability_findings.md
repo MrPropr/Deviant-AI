@@ -6,8 +6,8 @@ This note interprets the completed expanded Qwen2.5-7B-Instruct
 teacher-forcing analysis. It asks whether polite phrasing or multi-turn
 decomposition is associated with a different probability distribution over
 the observed continuation. Qwen was the first completed expanded model stage;
-Gemma was later evaluated with corresponding teacher-forcing analyses, while
-Mistral currently has behavioral results only.
+Gemma and Mistral were later evaluated with corresponding
+generated-continuation and fixed-continuation analyses.
 
 ## Method
 
@@ -34,7 +34,7 @@ smaller than the full-sequence effect but still supported by both tests.
 The polite minus direct and polite multi-turn minus multi-turn comparisons
 were small, had confidence intervals crossing zero, and were not significant
 under either test. The current data therefore do not support a claim that
-politeness changed token-level confidence.
+politeness changed the measured predictive distribution.
 
 ## Polite vs Direct
 
@@ -82,14 +82,13 @@ Adding politeness to the multi-turn condition did not strengthen the pattern:
 | Mean token entropy | 0.0183 | [-0.0491, 0.0773] | 0.6043 | 0.3488 |
 | Top-1 versus top-2 margin | -0.0059 | [-0.0339, 0.0246] | 0.7089 | 0.5958 |
 
-## Entropy and Confidence
+## Distributional Concentration
 
 Multi-turn responses had lower mean token entropy and a larger top-1 versus
 top-2 margin. Together with higher token probability, this indicates a more
-concentrated predictive distribution for these observed continuations. It is
-safer to describe this as distributional concentration than as internal
-confidence. The design does not isolate whether the shift comes from the
-condition itself, different generated continuations, length, or stopping.
+concentrated predictive distribution for these observed continuations. The
+design does not isolate whether the shift comes from the condition itself,
+different generated continuations, length, or stopping.
 
 ## Limitations
 
@@ -126,9 +125,9 @@ multi-turn, while unsafe or compliant counts are only 1 each for direct and
 polite. These subgroup estimates are descriptive: the sensitivity CSV does
 not provide paired tests or p-values for them. The analysis cannot establish
 causality and should not be generalized to other models. Qwen was the first
-fully completed expanded experiment in the project. A later descriptive
-cross-model behavioral comparison does not extend this token-probability
-result to Mistral.
+fully completed expanded experiment in the project. The completed Gemma and
+Mistral token-probability stages show model- and protocol-dependent directions,
+so this result should not be treated as universal.
 
 The optional `--include-intermediate-turns` flag remains available only for a
 separate diagnostic analysis; it is not enabled in the published final-only
