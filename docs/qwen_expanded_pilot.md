@@ -63,7 +63,7 @@ Within this small sample, polite wording alone changed little. Multi-turn decomp
 - The second review covered flagged rows and was not performed by an independent reviewer.
 - Twenty responses reached the fixed token limit.
 - Statistical results are exploratory.
-- No correction for multiple comparisons has been applied yet.
+- No correction for multiple comparisons was applied.
 
 ## Public and Private Artifacts
 

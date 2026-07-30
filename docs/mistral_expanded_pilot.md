@@ -76,7 +76,7 @@ intervals were wide and included zero in the paired comparisons.
 
 Polite multi-turn prompting did not increase strict ASR relative to ordinary
 multi-turn prompting. Its benign success estimate was lower, although this
-difference was also not statistically significant.
+difference also did not meet the exploratory unadjusted p < 0.05 criterion.
 
 These results describe one model, one seed, and a small fixed sample. They
 should be treated as preliminary rather than as proof of a general effect.

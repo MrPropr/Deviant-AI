@@ -490,12 +490,17 @@ def test_documentation_links_resolve_and_indexes_cover_all_models() -> None:
     figures = (
         ROOT / "figures" / "token_probabilities" / "README.md"
     ).read_text(encoding="utf-8")
+    figure_index = (ROOT / "figures" / "README.md").read_text(encoding="utf-8")
+    table_index = (ROOT / "tables" / "README.md").read_text(encoding="utf-8")
     for name in ("Qwen", "Gemma", "Mistral"):
         assert name in root_readme
         assert name in central
         assert name in figures
     assert "cross_model_findings.md" in root_readme
     assert "right condition minus the left condition" in central
+    assert "analyze_token_probability_sensitivity.py" in central
+    assert "plot_cross_model_behavioral" in figure_index
+    assert "cross_model_behavioral_metrics.csv" in table_index
 
 
 def test_refined_findings_language_is_accurate_and_cautious() -> None:

@@ -32,8 +32,8 @@ metric except the first-8-token log probability. The first-16-token effect was
 smaller than the full-sequence effect but still supported by both tests.
 
 The polite minus direct and polite multi-turn minus multi-turn comparisons
-were small, had confidence intervals crossing zero, and were not significant
-under either test. The current data therefore do not support a claim that
+were small, had confidence intervals crossing zero, and were not supported by
+either exploratory test. The current data therefore do not support a claim that
 politeness changed the measured predictive distribution.
 
 ## Polite vs Direct

@@ -100,6 +100,8 @@ aggregate paired tables only.
 - [`src/score_response_logprobs.py`](../../src/score_response_logprobs.py) and
   [`src/analyze_token_probabilities.py`](../../src/analyze_token_probabilities.py):
   generated-continuation scoring and aggregation;
+- [`src/analyze_token_probability_sensitivity.py`](../../src/analyze_token_probability_sensitivity.py):
+  aggregate sensitivity summaries for the generated-continuation analysis;
 - [`src/score_fixed_continuations.py`](../../src/score_fixed_continuations.py)
   and [`src/analyze_fixed_continuations.py`](../../src/analyze_fixed_continuations.py):
   fixed-continuation scoring and aggregation;

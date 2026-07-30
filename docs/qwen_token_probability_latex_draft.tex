@@ -65,7 +65,8 @@ distribution for the observed continuations, not proof of increased internal
 confidence. Interpretation is limited by one model, 20 pairs, related outcomes,
 and possible context, continuation-length, and termination differences. The 20
 length-limited response records were retained under the fixed 1024-token
-budget rather than excluded. A private-input sensitivity pipeline is ready,
-but no sensitivity table is published because its required merged input is not
-available in the public repository. A follow-up should score identical fixed,
-sanitized continuations across conditions.
+budget rather than excluded. The public aggregate sensitivity table is
+available as \texttt{qwen\_token\_probability\_sensitivity.csv}; its
+record-level source remains private. The complementary fixed-continuation
+analysis is also complete and scores the identical direct-condition anchor
+under all four contexts. Its aggregate results are documented separately.
