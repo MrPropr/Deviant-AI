@@ -19,15 +19,25 @@ from src.plot_paper_token_probability_distributions import (
     get_effect,
     get_summary,
     load_repository_data,
+    plot_politeness_vs_multi_turn,
     plotted_values_snapshot,
     privacy_audit_text,
     read_aggregate_csv,
+    set_shared_effect_xlim,
     validate_jpeg,
 )
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER_DIR = ROOT / "figures" / "token_probabilities" / "paper"
+
+
+class RecordingAxis:
+    def __init__(self) -> None:
+        self.xlim: tuple[float, float] | None = None
+
+    def set_xlim(self, lower: float, upper: float) -> None:
+        self.xlim = (lower, upper)
 
 
 def test_loads_all_public_tables_and_validates_right_minus_left() -> None:
@@ -105,6 +115,45 @@ def test_plotted_values_are_deterministic_across_repeated_loads() -> None:
 
     assert first == second
     assert len(first) == 108
+
+
+def test_politeness_plot_uses_shared_xlim_for_every_effect() -> None:
+    data = load_repository_data(ROOT)
+    effects = [
+        get_effect(
+            data,
+            model,
+            protocol,
+            comparison,
+            "mean_token_logprob",
+        )
+        for protocol in PROTOCOLS
+        for comparison in ("polite_minus_direct", "multi_turn_minus_direct")
+        for model in data.models
+    ]
+    axes = [RecordingAxis(), RecordingAxis()]
+
+    shared_xlim = set_shared_effect_xlim(axes, effects)
+
+    assert axes[0].xlim == axes[1].xlim == shared_xlim
+    assert shared_xlim[0] <= 0.0 <= shared_xlim[1]
+    for effect in effects:
+        assert shared_xlim[0] <= effect.ci_low <= effect.estimate
+        assert effect.estimate <= effect.ci_high <= shared_xlim[1]
+    assert shared_xlim == set_shared_effect_xlim(axes, effects)
+
+
+def test_politeness_plot_generation_is_deterministic(tmp_path: Path) -> None:
+    data = load_repository_data(ROOT)
+    first = tmp_path / "first.jpg"
+    second = tmp_path / "second.jpg"
+
+    plot_politeness_vs_multi_turn(data, first)
+    plot_politeness_vs_multi_turn(data, second)
+
+    assert hashlib.sha256(first.read_bytes()).digest() == hashlib.sha256(
+        second.read_bytes()
+    ).digest()
 
 
 def test_rejects_private_columns_before_loading_values(tmp_path: Path) -> None:

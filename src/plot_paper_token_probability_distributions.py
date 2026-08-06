@@ -632,6 +632,28 @@ def asymmetric_errors(effect: Effect) -> np.ndarray:
     )
 
 
+def set_shared_effect_xlim(
+    axes: Iterable[Any],
+    effects: Iterable[Effect],
+    padding_fraction: float = 0.08,
+) -> tuple[float, float]:
+    effect_values = tuple(effects)
+    if not effect_values:
+        raise ValueError("At least one effect is required for shared x limits.")
+    if padding_fraction < 0:
+        raise ValueError("X-limit padding fraction cannot be negative.")
+
+    global_min = min(0.0, *(effect.ci_low for effect in effect_values))
+    global_max = max(0.0, *(effect.ci_high for effect in effect_values))
+    span = global_max - global_min
+    padding = 0.1 if span == 0.0 else span * padding_fraction
+    shared_xlim = (global_min - padding, global_max + padding)
+
+    for axis in axes:
+        axis.set_xlim(*shared_xlim)
+    return shared_xlim
+
+
 def _effect_axis(
     axis: Any,
     data: RepositoryData,
@@ -759,12 +781,19 @@ def plot_politeness_vs_multi_turn(
     output: Path,
 ) -> Path:
     plt, Line2D = load_matplotlib()
-    figure, axes = plt.subplots(1, 2, figsize=(7.0, 3.6), sharey=True)
+    figure, axes = plt.subplots(
+        1,
+        2,
+        figsize=(7.0, 3.6),
+        sharex=True,
+        sharey=True,
+    )
     positions = np.arange(len(data.models))[::-1]
     offsets = {
         "polite_minus_direct": 0.12,
         "multi_turn_minus_direct": -0.12,
     }
+    plotted_effects: list[Effect] = []
 
     for axis, protocol in zip(axes, PROTOCOLS):
         for comparison in offsets:
@@ -776,6 +805,7 @@ def plot_politeness_vs_multi_turn(
                     comparison,
                     "mean_token_logprob",
                 )
+                plotted_effects.append(effect)
                 axis.errorbar(
                     effect.estimate,
                     position + offsets[comparison],
@@ -801,6 +831,7 @@ def plot_politeness_vs_multi_turn(
         axis.set_xlabel("Mean token log-probability difference")
         axis.margins(y=0.24)
 
+    set_shared_effect_xlim(axes, plotted_effects)
     axes[0].set_yticks(positions, [model.label for model in data.models])
     handles = [
         Line2D(
